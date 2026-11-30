@@ -1,6 +1,6 @@
 {
   "name": "osdu-viz",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "scan": "node scripts/scan-schemas.cjs",
+    "scan": "node scripts/scan-schemas.cjs && node scripts/build-reference-values.cjs",
     "minify-json": "node scripts/minify-and-compress.cjs minify",
     "prepare-static": "node scripts/minify-and-compress.cjs minify"
   },

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useEffect, useMemo, useRef } from "react"
+import React, { Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef } from "react"
 import { createPortal } from "react-dom"
 import SchemaGraph from "./components/SchemaGraph"
 import { buildGraph, collectPropsOnly } from "./utils/graphBuilder"
@@ -12,13 +12,14 @@ import { parseSchemaFiles } from "./utils/localSchemas"
 import { idbGetAll, idbPutMany } from "./utils/schemaCache"
 import { useTheme } from "./hooks/useTheme"
 import ThemeToggle from "./components/ThemeToggle"
-import { parseRoute, guideHash, compareHash, schemaFromGuideName, DEFAULT_GUIDE, type GuideEntry, type Route } from "./utils/guides"
+import { parseRoute, guideHash, compareHash, refsHash, schemaFromGuideName, DEFAULT_GUIDE, type GuideEntry, type Route } from "./utils/guides"
 import type { GuideLink } from "./components/Tooltip"
 import pkg from "../package.json"
 
 // Loaded on demand: pulls in the markdown renderer and sanitizer
 const GuidesViewer = lazy(() => import("./components/GuidesViewer"))
 const CompareView = lazy(() => import("./components/CompareView"))
+const ReferenceValuesView = lazy(() => import("./components/ReferenceValuesView"))
 
 export default function App() {
   const { theme, toggleTheme } = useTheme()
@@ -56,6 +57,7 @@ export default function App() {
   }, [])
   const guidesActive = route?.view === "guides"
   const compareActive = route?.view === "compare"
+  const refsActive = route?.view === "refs"
   const publicBase = ((import.meta.env.BASE_URL as string) || "/").replace(/\/?$/, "/")
 
   // Close dropdown when clicking outside — attach a capture-phase pointerdown listener while dropdown is open
@@ -369,7 +371,8 @@ export default function App() {
   // Reverse reference map (who references whom). Only recomputed when schemas are added, not on every update.
   const indexSize = Object.keys(index).length
   // (skipped until a schema is selected: the scan is wasted work on the start screen)
-  const hasSelection = !!selectedModel
+  // (also needed by the Reference Values viewer's "Used by" lists)
+  const hasSelection = !!selectedModel || refsActive
   const reverseRefs = useMemo(
     () => (hasSelection ? buildReverseRefs(index) : new Map<string, never[]>()),
     [indexSize, hasSelection] // eslint-disable-line react-hooks/exhaustive-deps
@@ -516,6 +519,37 @@ export default function App() {
     }
   }
 
+  // Reference Values viewer: the schemas (latest version of each) whose properties use a reference type
+  const refSchemaByType = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const g of groups) {
+      const m = /\/reference-data\/([^/]+)$/.exec(g.key)
+      if (m) map.set(m[1], g.latest.path)
+    }
+    return map
+  }, [groups])
+  const getUsedBy = useCallback(
+    (type: string) => {
+      const path = refSchemaByType.get(type.toLowerCase())
+      if (!path) return []
+      const best = new Map<string, { path: string; title: string; version?: string; properties: Set<string> }>()
+      for (const r of reverseRefs.get(path) || []) {
+        const m = modelByPath.get(r.path)
+        const k = groupKey({ path: r.path })
+        const v = m ? versionOf(m) : undefined
+        const cur = best.get(k)
+        if (!cur || compareVersions(v, cur.version) > 0) {
+          best.set(k, { path: r.path, title: m?.title || r.path.split("/").pop() || r.path, version: v, properties: new Set([...(cur?.properties || []), ...r.properties.filter(Boolean)]) })
+        } else r.properties.filter(Boolean).forEach((p) => cur.properties.add(p))
+      }
+      return Array.from(best.values())
+        .map((b) => ({ ...b, properties: Array.from(b.properties) }))
+        .sort((a, b) => a.title.localeCompare(b.title))
+    },
+    [refSchemaByType, reverseRefs, modelByPath]
+  )
+  const getRefSchemaPath = useCallback((type: string) => refSchemaByType.get(type.toLowerCase()), [refSchemaByType])
+
   // Compare a schema version against the one before it
   const compareHashFor = (model: SchemaModel) => {
     const vs = groupByKey.get(groupKey(model))?.versions || [model]
@@ -563,6 +597,8 @@ export default function App() {
     setShowDropdown(false)
     // In the compare view the search box picks the schema to compare
     if (compareActive) window.location.replace(compareHashFor(fullModel))
+    // From the reference values, picking a schema opens it in the graph
+    else if (refsActive) leaveRoute()
   }
 
   const handleSchemaSelect = async (schemaId: string) => {
@@ -889,6 +925,14 @@ export default function App() {
           >
             {compareActive ? "← Graph" : "Compare"}
           </button>
+          <button
+            onClick={() => (refsActive ? leaveRoute() : (window.location.hash = refsHash()))}
+            aria-pressed={refsActive}
+            title={refsActive ? "Back to the schema graph" : "Browse and search reference values, including coordinate reference systems"}
+            className="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-300 rounded-md hover:bg-gray-50"
+          >
+            {refsActive ? "← Graph" : "Reference Values"}
+          </button>
 
           {/* Light / dark background toggle (top right) */}
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -900,6 +944,16 @@ export default function App() {
         {route?.view === "guides" ? (
           <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading guides...</div>}>
             <GuidesViewer entries={guideEntries} path={route.path} anchor={route.anchor} base={publicBase} />
+          </Suspense>
+        ) : route?.view === "refs" ? (
+          <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading reference values...</div>}>
+            <ReferenceValuesView
+              base={publicBase}
+              type={route.type}
+              value={route.value}
+              getUsedBy={getUsedBy}
+              getSchemaPath={getRefSchemaPath}
+            />
           </Suspense>
         ) : route?.view === "compare" ? (
           <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading compare...</div>}>

@@ -4,7 +4,7 @@ import { Node } from "@xyflow/react"
 import { ReactNode } from "react"
 import { buildPropertyTree, type TreeNode } from "../utils/propertyTree"
 import { groupKey } from "../utils/schemaVersions"
-import { guideHash } from "../utils/guides"
+import { guideHash, refsHash } from "../utils/guides"
 import { isDeprecated } from "../utils/deprecated"
 import { loadExamplesIndex, exampleKey, exampleUrl } from "../utils/examples"
 import { loadReferenceValues, toReferenceValues, type ReferenceValue } from "../utils/referenceValues"
@@ -180,7 +180,10 @@ const PropertyRow = memo(function PropertyRow({
             title={`Show the allowed ${rt} values`}
           >
             {showValues ? "▾" : "▸"} Allowed values: {rt}
-          </button>
+          </button>{" "}
+          <a className="btn" href={refsHash(rt)} title={`Browse ${rt} in the Reference Values viewer`} style={{ textDecoration: "none" }}>
+            Browse
+          </a>
           {showValues && <ReferenceValuesList entityType={rt} />}
         </div>
       ))}
@@ -627,6 +630,14 @@ export function PropertyTooltip({
         <div className="tooltip-section">
           <div className="tooltip-section-title">Actions</div>
           <ul className="list">
+            {isReferenceData && extractRefType() && (
+              <li className="list-row">
+                <span className="k">Browse in Reference Values</span>
+                <a className="btn" href={refsHash(extractRefType()!)} style={{ textDecoration: "none" }}>
+                  Open
+                </a>
+              </li>
+            )}
             {isReferenceData && refSourcePath && (
               <li className="list-row">
                 <span className="k">Open reference JSON</span>

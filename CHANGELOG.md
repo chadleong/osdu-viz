@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-11-30
+
+### Added
+- "Reference Values" button next to "Compare": a viewer for the 586 reference lists (80,148 values).
+  - Sidebar search finds lists and the values inside them across every list. Filter chips narrow to FIXED, OPEN or LOCAL governance, and the overview cards and each list's governance badge set the same filter.
+  - Each list shows its description, governance, counts and authorities, with a filterable, sortable table that stays fast on very large lists (LogCurveType has 42,919 values). The side panel shows the selected value's details with a copyable record ID, plus "Used by": the schemas and properties that use the list, linked to the graph.
+  - CRS finder: search coordinate reference systems by EPSG code, name, datum or area of use; filter by kind; or enter a latitude/longitude to list the CRSs whose area of use covers it, smallest area first. CRS details include datum, projection, units, area of use, linked base/source CRSs and transformations, and WKT2 and persistable reference on request.
+  - A matching finder for the 353 coordinate transformations.
+  - Every list and value has a shareable link (`#/refs/WellboreTrajectoryType?v=Vertical`). The graph side panel links properties and reference-data nodes to the viewer.
+- `npm run scan` now also runs `scripts/build-reference-values.cjs`, which generates compact copies of the reference lists, a search index and the CRS files into `public/reference-values/` (not committed).
+
 ## [2.3.0] - 2026-11-30
 
 ### Added
