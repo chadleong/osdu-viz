@@ -13,6 +13,7 @@ import {
   useReactFlow,
   ReactFlowProvider,
   ReactFlow,
+  Panel,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
 import { layoutWithDagre } from "../utils/layout"
@@ -20,6 +21,7 @@ import { PropertyTooltip, type ReferrerItem, type GuideLink } from "./Tooltip"
 import { nodeTypes, edgeTypes } from "./rf-configs"
 import { validateEdges } from "../utils/edges"
 import { NODE_COLORS, getNodeColors } from "../utils/nodeColors"
+import { searchNodes, MIN_TERM } from "../utils/graphSearch"
 
 const LEGEND_ENTITIES: Array<{ key: string; label: string }> = [
   { key: "entity", label: "Main Entity" },
@@ -221,6 +223,32 @@ function GraphRenderer({
   const [hoveredProp, setHoveredProp] = useState<{ name?: string; ref?: string } | null>(null)
   const { fitView } = useReactFlow()
   const lastFitKey = useRef<string | null>(null)
+
+  // --- Find in graph: highlight nodes whose name or properties match, and move to the current match ---
+  const [query, setQuery] = useState("")
+  const [cursor, setCursor] = useState(0)
+  const searchRef = useRef<HTMLInputElement | null>(null)
+  const matches = useMemo(() => searchNodes(nodes as any, query), [nodes, query])
+  const matchById = useMemo(() => new Map(matches.map((m) => [m.id, m])), [matches])
+  const current = matches.length ? matches[Math.min(cursor, matches.length - 1)] : undefined
+  const searching = query.trim().length >= MIN_TERM
+  useEffect(() => setCursor(0), [query])
+  const step = (d: number) => {
+    if (matches.length) setCursor((c) => (Math.min(c, matches.length - 1) + d + matches.length) % matches.length)
+  }
+
+  // "/" focuses the search box (unless typing somewhere else)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
+      e.preventDefault()
+      searchRef.current?.focus()
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
 
   // Custom nodes change handler to track dragging and validate edges
   const handleNodesChange = useCallback(
@@ -449,6 +477,32 @@ function GraphRenderer({
     }
   }, [nodes, edges, setRfNodes, setRfEdges, fitView])
 
+  // Mark search hits (declared after the effect above so it re-applies when the nodes are rebuilt)
+  useEffect(() => {
+    setRfNodes((ns) =>
+      ns.map((n) => {
+        const m = matchById.get(n.id)
+        const className = !searching
+          ? undefined
+          : m
+          ? m.id === current?.id
+            ? "search-hit search-current"
+            : "search-hit"
+          : "search-dim"
+        const searchProps = m?.props.length ? m.props : undefined
+        if (n.className === className && (n.data as any)?.searchProps === searchProps) return n
+        return { ...n, className, data: { ...n.data, searchProps } as CustomNodeData }
+      })
+    )
+  }, [matchById, current?.id, searching, nodes, setRfNodes])
+
+  // Bring the current match into view (debounced so typing doesn't make the view jump around)
+  useEffect(() => {
+    if (!current) return
+    const t = setTimeout(() => fitView({ nodes: [{ id: current.id }], duration: 400, padding: 0.6, maxZoom: 1.1 }), 200)
+    return () => clearTimeout(t)
+  }, [current?.id, fitView]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // recolor connectors based on selection state without rebuilding/fitView to avoid layout jumps
   useEffect(() => {
     if (hoveredProp) return // let hover highlighting take precedence
@@ -609,6 +663,50 @@ function GraphRenderer({
       defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
     >
       <Background />
+      <Panel position="top-center" className="graph-search">
+        <input
+          ref={searchRef}
+          type="search"
+          value={query}
+          placeholder="Find in graph... ( / )"
+          aria-label="Find nodes or properties in the graph"
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault()
+              step(e.shiftKey ? -1 : 1)
+            } else if (e.key === "Escape") {
+              setQuery("")
+              e.currentTarget.blur()
+            }
+          }}
+        />
+        {searching && (
+          <>
+            <span className="graph-search-count" aria-live="polite">
+              {matches.length ? `${Math.min(cursor, matches.length - 1) + 1} / ${matches.length}` : "No matches"}
+            </span>
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              disabled={matches.length < 2}
+              title="Previous match (Shift+Enter)"
+              aria-label="Previous match"
+            >
+              &lsaquo;
+            </button>
+            <button
+              type="button"
+              onClick={() => step(1)}
+              disabled={matches.length < 2}
+              title="Next match (Enter)"
+              aria-label="Next match"
+            >
+              &rsaquo;
+            </button>
+          </>
+        )}
+      </Panel>
       <Controls />
       <MiniMap
         nodeStrokeColor={(n) => getNodeColors((n.data as any)?.nodeType, (n.data as any)?.category)?.border ?? "#9ca3af"}

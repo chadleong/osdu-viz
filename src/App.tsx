@@ -938,7 +938,8 @@ export default function App() {
                   className="absolute"
                   style={{
                     pointerEvents: "auto",
-                    top: 12,
+                    // below the "Find in graph" box, which sits at the top centre of the graph
+                    top: 64,
                     left: "50%",
                     transform: "translateX(-50%)",
                     maxWidth: "min(560px, 90vw)",

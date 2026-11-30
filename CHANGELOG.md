@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-11-30
+
+### Added
+- "Find in graph" search box at the top center of the schema graph. It highlights the nodes whose name, schema file, properties or relationships match, fades the rest, and moves the view to the current match. Matching properties are highlighted inside the node, including ones beyond the first 8 listed. Enter / Shift+Enter (or the arrow buttons) step through the matches, Esc clears the search, and `/` focuses the box.
+
+### Changed
+- The "newer version available" warning now sits just below the search box.
+
 ## [2.2.0] - 2026-11-23
 
 ### Added
