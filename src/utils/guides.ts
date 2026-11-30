@@ -19,6 +19,8 @@ export type Route =
   | { view: "schema"; ref: string }
   /** "#/compare/<group>/<Name>?from=<ver>&to=<ver>" (all parts optional) */
   | { view: "compare"; ref?: string; from?: string; to?: string }
+  /** "#/refs/<Type>?v=<code or CRS id>" (both optional) */
+  | { view: "refs"; type?: string; value?: string }
 
 export function parseRoute(hash: string): Route | null {
   const h = hash.replace(/^#/, "")
@@ -46,6 +48,16 @@ export function parseRoute(hash: string): Route | null {
     }
     return { view: "compare", ref, from: q.get("from") || undefined, to: q.get("to") || undefined }
   }
+  if (h === "/refs" || h.startsWith("/refs/") || h.startsWith("/refs?")) {
+    const [pathPart, query = ""] = h.slice("/refs".length).split("?")
+    let type: string | undefined
+    try {
+      type = decodeURIComponent(pathPart.replace(/^\//, "")) || undefined
+    } catch {
+      type = pathPart.replace(/^\//, "") || undefined
+    }
+    return { view: "refs", type, value: new URLSearchParams(query).get("v") || undefined }
+  }
   if (h.startsWith("/schema/")) {
     try {
       return { view: "schema", ref: decodeURIComponent(h.slice("/schema/".length)) }
@@ -67,6 +79,11 @@ export function compareHash(ref?: string, from?: string, to?: string) {
   if (to) q.set("to", to)
   const qs = q.toString()
   return `#/compare${ref ? `/${encodePath(ref)}` : ""}${qs ? `?${qs}` : ""}`
+}
+
+export function refsHash(type?: string, value?: string) {
+  const qs = value ? `?${new URLSearchParams({ v: value })}` : ""
+  return `#/refs${type ? `/${encodeURIComponent(type)}` : ""}${qs}`
 }
 
 export const schemaHash = (ref: string) => `#/schema/${encodePath(ref)}`
