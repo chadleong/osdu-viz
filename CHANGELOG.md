@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-01
+
+### Added
+- In-app JSON viewer (`#/json/data/...`). "Open JSON", "Open Example" and "Open reference JSON" now open a readable, shareable link instead of a blob or raw file. It shows a collapsible tree (expanded by default) with search (Enter / Shift+Enter to step), Expand all / Collapse all / Reset, Copy, Download, a Raw link and Open in graph. `$ref` values link to the referenced file. Schemas opened from a local folder still use a temporary blob link.
+
+### Fixed
+- The "Find in graph" box no longer moves sideways when the details panel opens.
+
 ## [2.4.0] - 2026-11-30
 
 ### Added

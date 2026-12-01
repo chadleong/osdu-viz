@@ -663,7 +663,13 @@ function GraphRenderer({
       defaultViewport={{ x: 0, y: 0, zoom: 0.8 }}
     >
       <Background />
-      <Panel position="top-center" className="graph-search">
+      <Panel
+        position="top-center"
+        className="graph-search"
+        // The graph area shrinks by 420px while the side panel is open, which would drag a centred box sideways.
+        // Compute the same screen position either way (centre of the full width, kept clear of the side panel).
+        style={{ left: activeNode ? "max(170px, min(calc(50% + 210px), calc(100% - 170px)))" : "max(170px, min(50%, calc(100% - 590px)))" }}
+      >
         <input
           ref={searchRef}
           type="search"
