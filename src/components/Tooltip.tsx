@@ -7,6 +7,7 @@ import { groupKey } from "../utils/schemaVersions"
 import { guideHash, refsHash } from "../utils/guides"
 import { isDeprecated } from "../utils/deprecated"
 import { loadExamplesIndex, exampleKey, exampleUrl } from "../utils/examples"
+import { deployedDataPath, jsonHash } from "../utils/jsonTree"
 import { loadReferenceValues, toReferenceValues, type ReferenceValue } from "../utils/referenceValues"
 
 type PropertyInfo = {
@@ -645,7 +646,8 @@ export function PropertyTooltip({
                   className="btn"
                   onClick={() => {
                     try {
-                      window.open(refSourcePath, "_blank")
+                      const deployed = deployedDataPath(refSourcePath)
+                      window.open(deployed ? window.location.pathname + jsonHash(deployed) : refSourcePath, "_blank")
                     } catch {}
                   }}
                 >
@@ -658,10 +660,18 @@ export function PropertyTooltip({
               <button
                 className="btn"
                 onClick={() => {
+                  // A schema from the deployed site opens in the JSON viewer under a real, shareable link
+                  const deployed = deployedDataPath(filePath)
+                  if (deployed) {
+                    window.open(window.location.pathname + jsonHash(deployed), "_blank")
+                    return
+                  }
+                  // Schemas loaded from a local folder only exist in memory: show them from a temporary blob
                   try {
                     const blob = new Blob([JSON.stringify(schema ?? {}, null, 2)], { type: "application/json" })
                     const url = URL.createObjectURL(blob)
                     window.open(url, "_blank")
+                    setTimeout(() => URL.revokeObjectURL(url), 60_000)
                   } catch {}
                 }}
               >
@@ -671,7 +681,13 @@ export function PropertyTooltip({
             {exampleHref && (
               <li className="list-row">
                 <span className="k">Open Example</span>
-                <button className="btn" onClick={() => window.open(exampleHref, "_blank")}>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    const key = exampleKey(filePath)
+                    window.open(key ? window.location.pathname + jsonHash(`data/Examples/${key}`) : exampleHref, "_blank")
+                  }}
+                >
                   Open
                 </button>
               </li>

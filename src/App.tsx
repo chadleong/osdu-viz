@@ -20,6 +20,7 @@ import pkg from "../package.json"
 const GuidesViewer = lazy(() => import("./components/GuidesViewer"))
 const CompareView = lazy(() => import("./components/CompareView"))
 const ReferenceValuesView = lazy(() => import("./components/ReferenceValuesView"))
+const JsonViewer = lazy(() => import("./components/JsonViewer"))
 
 export default function App() {
   const { theme, toggleTheme } = useTheme()
@@ -944,6 +945,10 @@ export default function App() {
         {route?.view === "guides" ? (
           <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading guides...</div>}>
             <GuidesViewer entries={guideEntries} path={route.path} anchor={route.anchor} base={publicBase} />
+          </Suspense>
+        ) : route?.view === "json" ? (
+          <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading JSON viewer...</div>}>
+            <JsonViewer key={`${route.path}?${route.query || ""}`} base={publicBase} path={route.path} query={route.query} />
           </Suspense>
         ) : route?.view === "refs" ? (
           <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading reference values...</div>}>

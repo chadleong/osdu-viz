@@ -21,6 +21,8 @@ export type Route =
   | { view: "compare"; ref?: string; from?: string; to?: string }
   /** "#/refs/<Type>?v=<code or CRS id>" (both optional) */
   | { view: "refs"; type?: string; value?: string }
+  /** "#/json/<path under the public root>?q=<search>" */
+  | { view: "json"; path: string; query?: string }
 
 export function parseRoute(hash: string): Route | null {
   const h = hash.replace(/^#/, "")
@@ -57,6 +59,17 @@ export function parseRoute(hash: string): Route | null {
       type = pathPart.replace(/^\//, "") || undefined
     }
     return { view: "refs", type, value: new URLSearchParams(query).get("v") || undefined }
+  }
+  if (h.startsWith("/json/")) {
+    const [pathPart, query = ""] = h.slice("/json/".length).split("?")
+    try {
+      const path = decodeURIComponent(pathPart)
+      // only files under data/ are viewable (and no ".." tricks)
+      if (!/^data\/.+\.json$/i.test(path) || path.split("/").includes("..")) return null
+      return { view: "json", path, query: new URLSearchParams(query).get("q") || undefined }
+    } catch {
+      return null
+    }
   }
   if (h.startsWith("/schema/")) {
     try {
