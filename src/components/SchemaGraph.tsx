@@ -22,6 +22,7 @@ import { nodeTypes, edgeTypes } from "./rf-configs"
 import { validateEdges } from "../utils/edges"
 import { NODE_COLORS, getNodeColors } from "../utils/nodeColors"
 import { searchNodes, MIN_TERM } from "../utils/graphSearch"
+import { matchPropertyEdges } from "../utils/propHighlight"
 
 const LEGEND_ENTITIES: Array<{ key: string; label: string }> = [
   { key: "entity", label: "Main Entity" },
@@ -31,6 +32,9 @@ const LEGEND_ENTITIES: Array<{ key: string; label: string }> = [
   { key: "defaultRelated", label: "Related: Other/Unknown" },
   { key: "abstract", label: "Abstract Schema" },
 ]
+
+/** Colour of the connector and node belonging to the property hovered in the details panel */
+const HIGHLIGHT = "#2563eb"
 
 // Define explicit types for nodes and edges with required properties
 interface CustomNodeData {
@@ -292,49 +296,6 @@ function GraphRenderer({
     }
   }, [])
 
-  // Whenever hoveredProp changes, update edges styles to highlight matching edges
-  useEffect(() => {
-    if (!hoveredProp) {
-      // clear any highlight
-      setRfEdges(
-        (es) =>
-          es.map((e) => ({ ...e, style: (e.data as any)?.__baseStyle || e.style })) as unknown as Edge<CustomEdgeData>[]
-      )
-      return
-    }
-
-    // compute highlight: match by sourceProperty label or by ref path
-    const targetName = hoveredProp.name?.toString().toLowerCase()
-    const targetRef = hoveredProp.ref?.toString()
-
-    setRfEdges(
-      (es) =>
-        es.map((e) => {
-          const baseStyle = (e.data as any)?.__baseStyle || e.style || {}
-          const srcProp = String((e.data as any)?.sourceProperty || "").toLowerCase()
-          const label = String(e.label || "").toLowerCase()
-          const matchesName = targetName && (srcProp.includes(targetName) || label.includes(targetName))
-          const matchesRef =
-            targetRef &&
-            (String(e.source).includes(targetRef) ||
-              String(e.target).includes(targetRef) ||
-              String(e.id).includes(targetRef))
-          const newData = {
-            ...(e.data as any),
-            __baseStyle: baseStyle,
-            type: String((e.data as any)?.type || "references"),
-          }
-          if (matchesName || matchesRef) {
-            return {
-              ...e,
-              data: newData as any,
-              style: { ...(baseStyle || {}), strokeWidth: 4, filter: "drop-shadow(0 0 8px rgba(59,130,246,0.9))" },
-            }
-          }
-          return { ...e, data: newData as any, style: { ...(baseStyle || {}), opacity: 0.15 } }
-        }) as unknown as Edge<CustomEdgeData>[]
-    )
-  }, [hoveredProp])
   // Set nodes with dragging enabled and edges with validation
   useEffect(() => {
     setRfNodes(
@@ -505,8 +466,6 @@ function GraphRenderer({
 
   // recolor connectors based on selection state without rebuilding/fitView to avoid layout jumps
   useEffect(() => {
-    if (hoveredProp) return // let hover highlighting take precedence
-
     const deriveBorderColorForNode = (n: any) => getNodeColors(n?.data?.nodeType, n?.data?.category)?.border
 
     const defaultConnectorColor = "#6b7280"
@@ -526,7 +485,41 @@ function GraphRenderer({
           return { ...e, style: { ...base, stroke }, ...(markerEnd ? { markerEnd } : {}) }
         }) as unknown as Edge<CustomEdgeData>[]
     )
-  }, [activeNode, hoveredProp, nodes, setRfEdges])
+  }, [activeNode, nodes, setRfEdges])
+
+  // Hovering a property in the details panel lights up its connectors and the nodes they lead to.
+  // Derived at render time, so the click / selection styling underneath is untouched.
+  const shown = useMemo(() => {
+    const ids = matchPropertyEdges(rfEdges, hoveredProp, activeNode?.id, rfNodes)
+    if (!ids.size) return { nodes: rfNodes, edges: rfEdges }
+    const targets = new Set<string>()
+    const sources = new Set<string>()
+    for (const e of rfEdges) {
+      if (!ids.has(e.id)) continue
+      // the node at the far end from the one being inspected
+      const far = e.target === activeNode?.id ? e.source : e.target
+      targets.add(far)
+      sources.add(far === e.target ? e.source : e.target)
+    }
+    return {
+      nodes: rfNodes.map((n) => ({
+        ...n,
+        className: targets.has(n.id) ? "prop-target" : sources.has(n.id) ? "prop-source" : "prop-dim",
+      })),
+      edges: rfEdges.map((e) =>
+        ids.has(e.id)
+          ? {
+              ...e,
+              zIndex: 1000,
+              className: "prop-edge",
+              data: { ...e.data, highlight: true } as unknown as CustomEdgeData,
+              style: { ...e.style, stroke: HIGHLIGHT, strokeWidth: 5, strokeDasharray: "12,6", opacity: 1, filter: undefined },
+              markerEnd: { type: MarkerType.ArrowClosed, color: HIGHLIGHT, width: 18, height: 18 },
+            }
+          : { ...e, style: { ...e.style, opacity: 0.1, filter: undefined }, className: "prop-edge-dim" }
+      ),
+    }
+  }, [rfNodes, rfEdges, hoveredProp, activeNode?.id])
 
   const onNodeClick = useCallback(
     (_e: any, node: Node) => {
@@ -629,8 +622,8 @@ function GraphRenderer({
   return (
     <ReactFlow
       colorMode={theme}
-      nodes={rfNodes}
-      edges={rfEdges}
+      nodes={shown.nodes}
+      edges={shown.edges}
       onNodesChange={handleNodesChange}
       onEdgesChange={handleEdgesChange}
       onNodeClick={onNodeClick}

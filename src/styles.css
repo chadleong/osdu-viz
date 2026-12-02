@@ -1775,6 +1775,39 @@ body {
   border-radius: 2px;
   padding: 0 1px;
 }
+/* Property hovered in the details panel: its connector flows and the node it leads to stands out */
+.react-flow__node.prop-dim {
+  opacity: 0.2;
+}
+.react-flow__node.prop-target .erd-entity-node,
+.react-flow__node.prop-target .node {
+  box-shadow: 0 0 0 5px #2563eb, 0 0 28px 10px rgba(37, 99, 235, 0.55);
+  animation: prop-pulse 1s ease-in-out infinite alternate;
+}
+.react-flow__node.prop-source .erd-entity-node,
+.react-flow__node.prop-source .node {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.55);
+}
+.prop-edge-path {
+  animation: prop-flow 0.6s linear infinite;
+}
+@keyframes prop-flow {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+@keyframes prop-pulse {
+  to {
+    box-shadow: 0 0 0 7px #2563eb, 0 0 36px 16px rgba(37, 99, 235, 0.4);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prop-edge-path,
+  .react-flow__node.prop-target .erd-entity-node,
+  .react-flow__node.prop-target .node {
+    animation: none;
+  }
+}
 .search-hits {
   color: #78350f;
   background: #fffbeb;

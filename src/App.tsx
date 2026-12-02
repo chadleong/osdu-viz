@@ -15,6 +15,8 @@ import ThemeToggle from "./components/ThemeToggle"
 import { parseRoute, guideHash, compareHash, refsHash, schemaFromGuideName, DEFAULT_GUIDE, type GuideEntry, type Route } from "./utils/guides"
 import type { GuideLink } from "./components/Tooltip"
 import pkg from "../package.json"
+import { deployedDataPath, jsonHash } from "./utils/jsonTree"
+import { exampleKey, loadExamplesIndex } from "./utils/examples"
 
 // Loaded on demand: pulls in the markdown renderer and sanitizer
 const GuidesViewer = lazy(() => import("./components/GuidesViewer"))
@@ -479,16 +481,36 @@ export default function App() {
   const groups = useMemo(() => groupVersions(models), [models])
   const groupByKey = useMemo(() => new Map(groups.map((g) => [g.key, g])), [groups])
 
+  // JSON viewer: the search box shows the schema of the open file, and picking another one stays in the viewer
+  const jsonPath = route?.view === "json" ? route.path : undefined
+  const viewingExample = !!jsonPath && jsonPath.startsWith("data/Examples/")
+  const [exampleSet, setExampleSet] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    if (viewingExample) loadExamplesIndex().then(setExampleSet)
+  }, [viewingExample])
+  const hasExample = useCallback(
+    (m: { path: string }) => !viewingExample || !exampleSet || exampleSet.has(exampleKey(m.path) || ""),
+    [viewingExample, exampleSet]
+  )
+  // The file the viewer should show for a picked schema; null when there is none (e.g. a local-folder schema)
+  const jsonTargetFor = (model: SchemaModel) => {
+    if (!viewingExample) return deployedDataPath(model.path)
+    const key = exampleKey(model.path)
+    return key && exampleSet?.has(key) ? `data/Examples/${key}` : null
+  }
+
   const filteredModels = useMemo(() => {
     const term = searchTerm.toLowerCase()
+    // While viewing an example, only schemas that have one can be picked
+    const pool = models.filter(hasExample)
     const matches = term
-      ? models.filter(
+      ? pool.filter(
           (model) =>
             model.title.toLowerCase().includes(term) ||
             model.id.toLowerCase().includes(term) ||
             (versionOf(model) || "").includes(term)
         )
-      : models
+      : pool
     if (showAllVersions) return matches
     // Latest only: keep the newest matching version of each schema
     const best = new Map<string, SchemaModel>()
@@ -498,7 +520,7 @@ export default function App() {
       if (!cur || compareVersions(versionOf(m), versionOf(cur)) > 0) best.set(k, m)
     }
     return Array.from(best.values())
-  }, [models, searchTerm, showAllVersions])
+  }, [models, searchTerm, showAllVersions, hasExample])
 
   const selectedGroup = selectedModel ? groupByKey.get(groupKey(selectedModel)) : undefined
   // Warn when an older version is on screen; the dismissal is remembered per schema version
@@ -576,6 +598,27 @@ export default function App() {
     if (g) setSearchTerm(g.latest.title)
   }, [compareRef, groups])
 
+  useEffect(() => {
+    if (!jsonPath) return
+    // A reference value list (data/reference-data/OPEN/Name.1.json) belongs to the reference-data schema "Name"
+    const list = /^data\/reference-data\/[^/]+\/([^/.]+)\./i.exec(jsonPath)?.[1].toLowerCase()
+    const key = exampleKey(jsonPath)?.toLowerCase()
+    const model = list
+      ? groups.find((g) => g.key.endsWith(`/reference-data/${list}`))?.latest
+      : models.find((m) => exampleKey(m.path)?.toLowerCase() === key)
+    if (!model) return
+    let alive = true
+    setSearchTerm(model.title)
+    ensureSchemaLoaded(model as SchemaModel).then((full) => {
+      if (!alive) return
+      setSelectedModel(full)
+      setHistory([])
+    })
+    return () => {
+      alive = false
+    }
+  }, [jsonPath, models.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const leaveRoute = () => {
     setRoute(null)
     window.history.replaceState(null, "", window.location.pathname + window.location.search)
@@ -585,6 +628,11 @@ export default function App() {
   const handleVersionSwitch = async (path: string) => {
     const target = selectedGroup?.versions.find((v) => v.path === path)
     if (!target || target.path === selectedModel?.path) return
+    const file = jsonPath ? jsonTargetFor(target as SchemaModel) : null
+    if (file) {
+      window.location.hash = jsonHash(file)
+      return
+    }
     const full = await ensureSchemaLoaded(target)
     setSelectedModel(full)
   }
@@ -596,8 +644,13 @@ export default function App() {
     setSelectedModel(fullModel)
     setSearchTerm(fullModel.title)
     setShowDropdown(false)
+    if (jsonPath) {
+      const file = jsonTargetFor(fullModel)
+      if (file) window.location.hash = jsonHash(file)
+      else leaveRoute()
+    }
     // In the compare view the search box picks the schema to compare
-    if (compareActive) window.location.replace(compareHashFor(fullModel))
+    else if (compareActive) window.location.replace(compareHashFor(fullModel))
     // From the reference values, picking a schema opens it in the graph
     else if (refsActive) leaveRoute()
   }
@@ -729,8 +782,18 @@ export default function App() {
                   setSearchTerm(e.target.value)
                   setShowDropdown(true)
                 }}
-                onFocus={() => setShowDropdown(true)}
-                placeholder={compareActive ? "Search a schema to compare..." : "Search schemas..."}
+                onFocus={(e) => {
+                  // in the JSON viewer the box already holds a name: select it so typing replaces it
+                  if (jsonPath) e.target.select()
+                  setShowDropdown(true)
+                }}
+                placeholder={
+                  compareActive
+                    ? "Search a schema to compare..."
+                    : viewingExample
+                      ? "Search a schema example..."
+                      : "Search schemas..."
+                }
                 className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 pr-24"
                 style={{
                   boxSizing: "border-box",
@@ -772,10 +835,10 @@ export default function App() {
                     cursor: "pointer",
                   }}
                 >
-                  {selectedGroup.versions.map((v, i) => (
+                  {selectedGroup.versions.filter(hasExample).map((v) => (
                     <option key={v.path} value={v.path}>
                       v{versionOf(v)}
-                      {i === 0 ? " (latest)" : ""}
+                      {v.path === selectedGroup.latest.path ? " (latest)" : ""}
                     </option>
                   ))}
                 </select>
@@ -815,6 +878,7 @@ export default function App() {
                     >
                       <span>
                         {filteredModels.length} schema{filteredModels.length !== 1 ? "s" : ""}
+                        {viewingExample ? " with examples" : ""}
                         {showAllVersions ? " (all versions)" : " (latest versions)"}
                       </span>
                       <label style={{ display: "flex", alignItems: "center", gap: 4, cursor: "pointer", fontWeight: 400 }}>

@@ -42,7 +42,7 @@ export default function StackedEdge(props: any) {
         setBbox(null)
       }
     }
-  }, [label])
+  }, [label, data?.highlight])
 
   // label background styling (match previous labelBgStyle)
   const paddingX = 6
@@ -63,8 +63,11 @@ export default function StackedEdge(props: any) {
   const rectY = midY + offsetY - h / 2 - paddingY
 
   return (
-    <g id={id} style={{ pointerEvents: "none" }}>
+    <g id={id} style={{ pointerEvents: "none", opacity: style?.opacity }}>
+      {/* soft halo behind the connector of a hovered property */}
+      {data?.highlight && <path d={path} stroke={stroke} strokeWidth={16} strokeOpacity={0.25} fill="none" />}
       <path
+        className={data?.highlight ? "prop-edge-path" : undefined}
         d={path}
         stroke={stroke}
         strokeWidth={strokeWidth}
@@ -81,8 +84,8 @@ export default function StackedEdge(props: any) {
             width={w + paddingX * 2}
             height={h + paddingY * 2}
             rx={rectRx}
-            fill={rectFill}
-            stroke={rectStroke}
+            fill={data?.highlight ? stroke : rectFill}
+            stroke={data?.highlight ? stroke : rectStroke}
             strokeWidth={rectStrokeWidth}
             fillOpacity={rectFillOpacity}
             style={{ pointerEvents: "none" }}
@@ -94,7 +97,12 @@ export default function StackedEdge(props: any) {
             y={midY + offsetY}
             textAnchor="middle"
             dominantBaseline="middle"
-            style={{ fontSize: 10, fontWeight: 600, fill: "#374151", pointerEvents: "none" }}
+            style={{
+              fontSize: data?.highlight ? 13 : 10,
+              fontWeight: data?.highlight ? 700 : 600,
+              fill: data?.highlight ? "#ffffff" : "#374151",
+              pointerEvents: "none",
+            }}
           >
             {label}
           </text>

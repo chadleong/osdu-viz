@@ -180,9 +180,6 @@ export default function JsonViewer({ base, path, query }: Props) {
             <button type="button" className="btn" onClick={() => setExpanded(pathsToDepth(data.json, 1))}>
               Collapse all
             </button>
-            <button type="button" className="btn" onClick={() => setExpanded(allContainerPaths(data.json))} title="Back to the default view">
-              Reset
-            </button>
             <button type="button" className="btn" onClick={() => copy(JSON.stringify(data.json, null, 2), "JSON copied")}>
               Copy
             </button>
