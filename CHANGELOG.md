@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.6.0] - 2026-12-02
+
+### Added
+- The search box stays filled in the JSON viewer. Picking another schema or version there opens its example (or schema file) in the viewer; while viewing an example, only schemas and versions that have one are listed.
+
+### Changed
+- Hovering a property in the details panel highlights its connector and target node in blue, with a glow and moving dashes, and fades the rest.
+
+### Fixed
+- `$ref` properties now highlight the schema they point to, hovering a property without a connector no longer fades the whole graph, and property names match whole path segments only.
+
+### Removed
+- The JSON viewer's "Reset" button, which did the same as "Expand all".
+
 ## [2.5.0] - 2026-12-01
 
 ### Added
