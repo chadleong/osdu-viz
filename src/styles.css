@@ -2423,6 +2423,23 @@ body {
   margin-right: 8px;
   overflow-wrap: anywhere;
 }
+.jv-toggle {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 12px;
+}
+.jv-toggle a {
+  padding: 5px 12px;
+  color: var(--text);
+  background: var(--panel);
+  text-decoration: none;
+}
+.jv-toggle a[aria-current="page"] {
+  background: var(--accent);
+  color: #fff;
+}
 .jv-spacer {
   flex: 1 1 auto;
 }

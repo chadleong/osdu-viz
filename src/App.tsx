@@ -486,8 +486,8 @@ export default function App() {
   const viewingExample = !!jsonPath && jsonPath.startsWith("data/Examples/")
   const [exampleSet, setExampleSet] = useState<Set<string> | null>(null)
   useEffect(() => {
-    if (viewingExample) loadExamplesIndex().then(setExampleSet)
-  }, [viewingExample])
+    if (jsonPath) loadExamplesIndex().then(setExampleSet)
+  }, [jsonPath])
   const hasExample = useCallback(
     (m: { path: string }) => !viewingExample || !exampleSet || exampleSet.has(exampleKey(m.path) || ""),
     [viewingExample, exampleSet]
@@ -618,6 +618,17 @@ export default function App() {
       alive = false
     }
   }, [jsonPath, models.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The schema file and worked example behind the open JSON file, for the viewer's Schema / Example toggle
+  const jsonSiblings = (() => {
+    const key = jsonPath ? exampleKey(jsonPath) : null
+    const model = key ? models.find((m) => exampleKey(m.path)?.toLowerCase() === key.toLowerCase()) : undefined
+    if (!jsonPath || !model) return {}
+    const own = exampleKey(model.path) || ""
+    return viewingExample
+      ? { schemaFile: deployedDataPath(model.path) || undefined, exampleFile: jsonPath }
+      : { schemaFile: jsonPath, exampleFile: exampleSet?.has(own) ? `data/Examples/${own}` : undefined }
+  })()
 
   const leaveRoute = () => {
     setRoute(null)
@@ -1012,7 +1023,7 @@ export default function App() {
           </Suspense>
         ) : route?.view === "json" ? (
           <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading JSON viewer...</div>}>
-            <JsonViewer key={`${route.path}?${route.query || ""}`} base={publicBase} path={route.path} query={route.query} />
+            <JsonViewer key={`${route.path}?${route.query || ""}`} base={publicBase} path={route.path} query={route.query} {...jsonSiblings} />
           </Suspense>
         ) : route?.view === "refs" ? (
           <Suspense fallback={<div className="text-center text-gray-600" style={{ marginTop: 64 }}>Loading reference values...</div>}>

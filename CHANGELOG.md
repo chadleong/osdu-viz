@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-03
+
+### Added
+- "Schema | Example" toggle in the JSON viewer, shown when a schema version has a worked example, to switch between the two.
+
+### Changed
+- "Open in graph" is now the first button in the JSON viewer toolbar, and is also shown on example files.
+
 ## [2.6.0] - 2026-12-02
 
 ### Added

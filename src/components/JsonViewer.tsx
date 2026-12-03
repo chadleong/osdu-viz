@@ -19,6 +19,9 @@ type Props = {
   path: string
   /** initial search term */
   query?: string
+  /** the schema this file belongs to, and its worked example; the toggle shows when both exist */
+  schemaFile?: string
+  exampleFile?: string
 }
 
 const CHILD_LIMIT = 300
@@ -37,7 +40,7 @@ type Ctx = {
   copyPath: (path: string) => void
 }
 
-export default function JsonViewer({ base, path, query }: Props) {
+export default function JsonViewer({ base, path, query, schemaFile, exampleFile }: Props) {
   const [data, setData] = useState<{ json: Json; bytes: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [search, setSearch] = useState(query || "")
@@ -128,7 +131,7 @@ export default function JsonViewer({ base, path, query }: Props) {
   }
 
   const name = path.split("/").pop() || path
-  const schema = /^data\/Generated\/(.+?)\/([^/]+?)\.(\d+\.\d+\.\d+)(?:\.min)?\.json$/.exec(path)
+  const schema = /^data\/Generated\/(.+?)\/([^/]+?)\.(\d+\.\d+\.\d+)(?:\.min)?\.json$/.exec(schemaFile || path)
   const step = (d: number) => {
     const n = result?.order.length || 0
     if (n) setCursor((c) => (Math.min(c, n - 1) + d + n) % n)
@@ -137,6 +140,21 @@ export default function JsonViewer({ base, path, query }: Props) {
   return (
     <div className="jv">
       <div className="jv-toolbar">
+        {schema && (
+          <a className="btn" href={schemaHash(`${schema[1]}/${schema[2]}.${schema[3]}.json`)}>
+            Open in graph
+          </a>
+        )}
+        {schemaFile && exampleFile && (
+          <nav className="jv-toggle" aria-label="Show the schema or its example">
+            <a href={jsonHash(schemaFile)} aria-current={path === schemaFile ? "page" : undefined}>
+              Schema
+            </a>
+            <a href={jsonHash(exampleFile)} aria-current={path === exampleFile ? "page" : undefined}>
+              Example
+            </a>
+          </nav>
+        )}
         <div className="jv-title" title={path}>
           <strong>{name}</strong>
           {data && <span className="muted">{(data.bytes / 1024).toFixed(data.bytes > 10240 ? 0 : 1)} KB</span>}
@@ -184,11 +202,6 @@ export default function JsonViewer({ base, path, query }: Props) {
               Copy
             </button>
           </>
-        )}
-        {schema && (
-          <a className="btn" href={schemaHash(`${schema[1]}/${schema[2]}.${schema[3]}.json`)}>
-            Open in graph
-          </a>
         )}
         <a className="btn" href={rawUrl} target="_blank" rel="noopener noreferrer" title="The file exactly as served">
           Raw
