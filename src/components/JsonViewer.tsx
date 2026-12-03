@@ -79,11 +79,10 @@ export default function JsonViewer({ base, path, query, schemaFile, exampleFile 
   const current = result?.order.length ? result.order[Math.min(cursor, result.order.length - 1)] : undefined
   const searching = term.trim().length >= 2
 
-  // while searching, every ancestor of a match is open on top of what the user expanded
-  const shownOpen = useMemo(() => {
-    if (!searching || !result) return expanded
-    return new Set([...expanded, ...result.open])
-  }, [expanded, searching, result])
+  // a new search (or a step to another match) opens the way to the matches; they can still be collapsed afterwards
+  useEffect(() => {
+    if (searching && result) setExpanded((s) => new Set([...s, ...result.open]))
+  }, [searching, result, cursor])
 
   // bring the current match into view
   useEffect(() => {
@@ -93,7 +92,7 @@ export default function JsonViewer({ base, path, query, schemaFile, exampleFile 
       el?.scrollIntoView({ block: "center" })
     }, 30)
     return () => clearTimeout(t)
-  }, [current, shownOpen.size])
+  }, [current])
 
   const flash = useCallback((msg: string) => {
     setToast(msg)
@@ -112,14 +111,12 @@ export default function JsonViewer({ base, path, query, schemaFile, exampleFile 
 
   const ctx: Ctx = {
     filePath: path,
-    expanded: shownOpen,
+    expanded,
+    // the updater must not modify the previous set: StrictMode runs it twice
     toggle: (p) =>
       setExpanded((s) => {
-        const n = new Set(shownOpen)
-        if (s.has(p) || n.has(p)) {
-          n.delete(p)
-          s.delete(p)
-        } else n.add(p)
+        const n = new Set(s)
+        if (!n.delete(p)) n.add(p)
         return n
       }),
     matches: result?.matches || new Set(),
