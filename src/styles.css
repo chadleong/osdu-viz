@@ -2579,3 +2579,61 @@ body {
   font-size: 12px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
+
+/* Keyword matches inside schemas, listed under the name matches in the search dropdown */
+.content-hits-title {
+  padding: 6px 12px;
+  border-block: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.content-hit,
+.content-back {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.content-hit {
+  padding: 8px 12px;
+}
+.content-back {
+  padding: 6px 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.content-hit:hover,
+.content-back:hover {
+  background: rgba(37, 99, 235, 0.08);
+}
+.content-hit > span {
+  display: block;
+}
+.content-hit-head {
+  font-size: 14px;
+}
+.content-hit-kind {
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.content-hit-prop {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.content-hit-text {
+  color: var(--muted);
+  font-size: 12px;
+}
+.content-hit mark {
+  background: #fde68a;
+  color: #78350f;
+}

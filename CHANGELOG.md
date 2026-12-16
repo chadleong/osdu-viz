@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-16
+
+### Added
+- Keyword search inside schemas. The main search box now also lists schemas whose description, property names, property descriptions or relationships match, including nested and inherited properties of the latest version, with the matching property and an excerpt. After opening one, "Results for …" in the dropdown goes back to the list.
+
+
 ## [2.7.1] - 2026-12-03
 
 ### Fixed

@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useCallback, useState, useEffect, useMemo, useRef } from "react"
+import React, { Suspense, lazy, useCallback, useDeferredValue, useState, useEffect, useMemo, useRef } from "react"
 import { createPortal } from "react-dom"
 import SchemaGraph from "./components/SchemaGraph"
 import { buildGraph, collectPropsOnly } from "./utils/graphBuilder"
@@ -15,6 +15,8 @@ import ThemeToggle from "./components/ThemeToggle"
 import { parseRoute, guideHash, compareHash, refsHash, schemaFromGuideName, DEFAULT_GUIDE, type GuideEntry, type Route } from "./utils/guides"
 import type { GuideLink } from "./components/Tooltip"
 import pkg from "../package.json"
+import ContentResults from "./components/ContentResults"
+import { buildContentIndex, searchContent, MIN_CONTENT_TERM } from "./utils/contentSearch"
 import { deployedDataPath, jsonHash } from "./utils/jsonTree"
 import { exampleKey, loadExamplesIndex } from "./utils/examples"
 
@@ -115,7 +117,7 @@ export default function App() {
           top: `${portalStyle.top}px`,
           left: `${portalStyle.left}px`,
           width: portalStyle.width,
-          maxHeight: 320,
+          maxHeight: 500,
           overflow: "hidden",
           boxSizing: "border-box",
           zIndex: 20000,
@@ -522,6 +524,29 @@ export default function App() {
     return Array.from(best.values())
   }, [models, searchTerm, showAllVersions, hasExample])
 
+  // Keyword search inside the schemas (latest versions), for when the schema name is not known.
+  // The index is only built once a search needs it.
+  const contentTerm = useDeferredValue(searchTerm.trim())
+  const contentWanted = showDropdown && contentTerm.length >= MIN_CONTENT_TERM && contentTerm !== selectedModel?.title
+  const [contentNeeded, setContentNeeded] = useState(false)
+  useEffect(() => {
+    if (contentWanted) setContentNeeded(true)
+  }, [contentWanted])
+  const contentPool = useMemo(() => groupVersions(models.filter(hasExample)).map((g) => g.latest), [models, hasExample])
+  const contentIndex = useMemo(
+    () => (contentNeeded ? buildContentIndex(contentPool, index) : []),
+    [contentNeeded, contentPool, index]
+  )
+  const contentHits = useMemo(() => {
+    if (!contentWanted) return []
+    // a schema already listed by name is not repeated
+    const named = new Set(filteredModels.map((m) => groupKey(m)))
+    return searchContent(contentIndex, contentTerm).filter((h) => !named.has(groupKey(h)))
+  }, [contentWanted, contentIndex, contentTerm, filteredModels])
+  const contentModels = useMemo(() => new Map(contentPool.map((m) => [m.path, m])), [contentPool])
+  // the last content search that led to a pick, so the other candidates are one click away
+  const [lastContentTerm, setLastContentTerm] = useState("")
+
   const selectedGroup = selectedModel ? groupByKey.get(groupKey(selectedModel)) : undefined
   // Warn when an older version is on screen; the dismissal is remembered per schema version
   const [dismissedOutdated, setDismissedOutdated] = useState<string | null>(null)
@@ -803,7 +828,7 @@ export default function App() {
                     ? "Search a schema to compare..."
                     : viewingExample
                       ? "Search a schema example..."
-                      : "Search schemas..."
+                      : "Search schemas or keywords..."
                 }
                 className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 pr-24"
                 style={{
@@ -880,7 +905,12 @@ export default function App() {
             {/* Dropdown Results rendered via portal so it can overlay breadcrumb */}
             {showDropdown && portalStyle && (
               <DropdownPortal>
-                {filteredModels.length > 0 ? (
+                {lastContentTerm && searchTerm !== lastContentTerm && (
+                  <button type="button" className="content-back" onClick={() => setSearchTerm(lastContentTerm)}>
+                    ← Results for “{lastContentTerm}”
+                  </button>
+                )}
+                {filteredModels.length > 0 || contentHits.length > 0 ? (
                   <>
                     {/* Results count header */}
                     <div
@@ -889,6 +919,7 @@ export default function App() {
                     >
                       <span>
                         {filteredModels.length} schema{filteredModels.length !== 1 ? "s" : ""}
+                        {contentWanted ? " by name" : ""}
                         {viewingExample ? " with examples" : ""}
                         {showAllVersions ? " (all versions)" : " (latest versions)"}
                       </span>
@@ -903,7 +934,7 @@ export default function App() {
                     </div>
 
                     {/* Scrollable results */}
-                    <div style={{ height: 240, overflowY: "auto" }}>
+                    <div style={{ height: contentHits.length ? 400 : 240, overflowY: "auto" }}>
                       {filteredModels.map((model, index) => (
                         <div
                           key={model.path}
@@ -930,10 +961,21 @@ export default function App() {
                           <div className="text-xs text-gray-400 truncate">{model.id}</div>
                         </div>
                       ))}
+                      {contentHits.length > 0 && (
+                        <ContentResults
+                          hits={contentHits}
+                          term={contentTerm}
+                          modelByPath={contentModels}
+                          onSelect={(m) => {
+                            setLastContentTerm(searchTerm)
+                            handleModelSelect(m)
+                          }}
+                        />
+                      )}
                     </div>
 
                     {/* Scroll indicator for many results */}
-                    {filteredModels.length > 10 && (
+                    {filteredModels.length + contentHits.length > 10 && (
                       <div
                         className="px-3 py-1 bg-gray-50 border-t border-gray-200 text-xs text-gray-500 text-center"
                         style={{ position: "sticky", bottom: 0 }}
