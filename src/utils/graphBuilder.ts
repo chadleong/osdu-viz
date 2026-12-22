@@ -6,6 +6,80 @@ function normalizeId(id: string) {
   return id.replace(/[^a-zA-Z0-9_\-:.]/g, "_")
 }
 
+type IndexEntry = { key: string; keyLower: string; titleLower: string; idLower: string; baseLower: string }
+
+/** Lower-cased lookup fields and resolved matches for one index object, so each graph doesn't rescan every schema. */
+type PreparedIndex = {
+  size: number
+  entries: IndexEntry[]
+  pathItems: Array<{ path: string }>
+  entityMatches: Map<string, string | undefined>
+  refMatches: Map<string, string | undefined>
+}
+
+const preparedIndexes = new WeakMap<object, PreparedIndex>()
+
+function prepareIndex(index: Record<string, any>): PreparedIndex {
+  const keys = Object.keys(index)
+  const cached = preparedIndexes.get(index)
+  if (cached && cached.size === keys.length) return cached
+  const prepared: PreparedIndex = {
+    size: keys.length,
+    entries: keys.map((key) => {
+      const doc = index[key] || {}
+      return {
+        key,
+        keyLower: key.toLowerCase(),
+        titleLower: String(doc.title || "").toLowerCase(),
+        idLower: String(doc.$id || "").toLowerCase(),
+        baseLower: baseName(key).toLowerCase(),
+      }
+    }),
+    pathItems: keys.map((path) => ({ path })),
+    entityMatches: new Map(),
+    refMatches: new Map(),
+  }
+  preparedIndexes.set(index, prepared)
+  return prepared
+}
+
+/** Index key of the schema for a relationship target; prefers keys in the relationship's group (e.g. master-data). */
+function findEntityKey(prepared: PreparedIndex, targetEntity: string, groupType?: string): string | undefined {
+  const cacheKey = `${groupType || ""}|${targetEntity}`
+  if (prepared.entityMatches.has(cacheKey)) return prepared.entityMatches.get(cacheKey)
+
+  let candidates = prepared.entries
+  if (groupType) {
+    const groupSegment = groupType.toLowerCase()
+    const filtered = candidates.filter((e) => e.keyLower.includes(groupSegment))
+    if (filtered.length > 0) candidates = filtered
+  }
+
+  const targetLower = targetEntity.toLowerCase()
+  // Strict pass first (exact title, delimited $id entity name, exact file base name) so "Well"
+  // doesn't resolve to "WellLog"; the loose substring pass only runs when nothing strict matches.
+  const strict = candidates.find(
+    (e) =>
+      e.titleLower === targetLower ||
+      e.idLower.includes(`--${targetLower}:`) ||
+      e.idLower.endsWith(`--${targetLower}`) ||
+      e.baseLower === targetLower
+  )
+  const dashed = targetEntity.replace(/([A-Z])/g, "-$1").toLowerCase()
+  const match = strict ?? candidates.find((e) => e.keyLower.includes(targetLower) || e.keyLower.includes(dashed))
+
+  prepared.entityMatches.set(cacheKey, match?.key)
+  return match?.key
+}
+
+function findRefKey(prepared: PreparedIndex, ref: string): string | undefined {
+  if (prepared.refMatches.has(ref)) return prepared.refMatches.get(ref)
+  // Match on path-segment boundaries, trying both .json and .min.json variants
+  const key = findBestMatch(ref, prepared.pathItems)?.path
+  prepared.refMatches.set(ref, key)
+  return key
+}
+
 type CollectResult = {
   properties: Array<{ name: string; type?: string; description?: string; required?: boolean; depth: number; refTypes?: string[] }>
   relations: Array<{ kind: string; target: string; type: "ref" | "relationship" }>
@@ -259,6 +333,7 @@ export function buildGraph(model: SchemaModel, opts: GraphBuildOptions): { nodes
 
   // Create entity nodes for relationships found in the schema
   const entityNodes = new Map<string, Node>()
+  const prepared = opts.index ? prepareIndex(opts.index) : undefined
 
   function inferCategory(from?: string): string | undefined {
     if (!from) return undefined
@@ -280,47 +355,10 @@ export function buildGraph(model: SchemaModel, opts: GraphBuildOptions): { nodes
       let targetFilePath: string | undefined
       let targetSchemaId: string | undefined
 
-      if (opts.index) {
-        const index = opts.index || {}
-        // Prefer matches scoped to the reported GroupType (e.g., master-data)
-        const indexKeys = Object.keys(index)
-
-        // If an erdRel.groupType exists, prefer keys that contain that segment
-        let candidates = indexKeys
-        if (erdRel.groupType) {
-          const groupSegment = (erdRel.groupType || "").toLowerCase()
-          const filtered = indexKeys.filter(
-            (k) => k.toLowerCase().includes(`/${groupSegment}/`) || k.toLowerCase().includes(groupSegment)
-          )
-          if (filtered.length > 0) {
-            candidates = filtered
-          }
-        }
-
-        // Look for schemas that match this entity type among candidates
-        const targetLower = (erdRel.targetEntity || "").toLowerCase()
-        // Strict pass first (exact title, delimited $id entity name, exact file base name) so "Well"
-        // doesn't resolve to "WellLog"; the loose substring pass only runs when nothing strict matches.
-        const strictKey = candidates.find((key) => {
-          const doc = index[key] || {}
-          const titleMatch = String(doc.title || "").toLowerCase() === targetLower
-          const idLower = String(doc.$id || "").toLowerCase()
-          const idMatch = idLower.includes(`--${targetLower}:`) || idLower.endsWith(`--${targetLower}`)
-          const fileMatch = baseName(key).toLowerCase() === targetLower
-          return titleMatch || idMatch || fileMatch
-        })
-        const matchKey =
-          strictKey ??
-          candidates.find((key) => {
-            const keyLower = key.toLowerCase()
-            return (
-              keyLower.includes(targetLower) ||
-              keyLower.includes(erdRel.targetEntity.replace(/([A-Z])/g, "-$1").toLowerCase())
-            )
-          })
-
+      if (prepared) {
+        const matchKey = findEntityKey(prepared, targetEntityName, erdRel.groupType)
         if (matchKey) {
-          targetSchema = index[matchKey]
+          targetSchema = opts.index![matchKey]
           targetProps = collectPropsOnly(targetSchema)
           targetFilePath = matchKey
           targetSchemaId = targetSchema?.$id
@@ -362,13 +400,9 @@ export function buildGraph(model: SchemaModel, opts: GraphBuildOptions): { nodes
     let nodeType: string = "abstract"
     let category: string | undefined = undefined
 
-    if (opts.index) {
-      // Match on path-segment boundaries, trying both .json and .min.json variants
-      const matchKey = findBestMatch(
-        r,
-        Object.keys(opts.index).map((k) => ({ path: String(k) }))
-      )?.path
-      const targetSchema = matchKey ? opts.index[matchKey] : undefined
+    if (prepared) {
+      const matchKey = findRefKey(prepared, r)
+      const targetSchema = matchKey ? opts.index![matchKey] : undefined
       if (targetSchema) {
         refProps = collectPropsOnly(targetSchema)
         filePath = matchKey

@@ -133,8 +133,12 @@ schemas.forEach((s) => {
   }
 })
 
+// Only the fields the app reads: this file is on the critical path for the first paint of the schema list
 const outputFile = path.join(__dirname, "..", "public", "schema-index.json")
-fs.writeFileSync(outputFile, JSON.stringify(schemas))
+fs.writeFileSync(
+  outputFile,
+  JSON.stringify(schemas.map(({ publicPath, title, id, version }) => ({ publicPath, title, id, version })))
+)
 console.log(`\nSchema index written to: ${outputFile} (${(fs.statSync(outputFile).size / 1024).toFixed(1)} KB)`)
 
 const bundleFile = path.join(__dirname, "..", "public", "schema-bundle.json")

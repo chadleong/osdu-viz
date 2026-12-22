@@ -26,6 +26,39 @@ const CompareView = lazy(() => import("./components/CompareView"))
 const ReferenceValuesView = lazy(() => import("./components/ReferenceValuesView"))
 const JsonViewer = lazy(() => import("./components/JsonViewer"))
 
+// Search results dropdown, rendered via a portal so it can overlay the breadcrumb.
+// Declared outside App so re-renders update the open list instead of remounting it.
+function DropdownPortal({
+  position,
+  portalRef,
+  children,
+}: {
+  position: { top: number; left: number; width: number }
+  portalRef: React.Ref<HTMLDivElement>
+  children: React.ReactNode
+}) {
+  return createPortal(
+    <div
+      ref={portalRef}
+      className="bg-white border border-gray-300 rounded-md shadow-lg"
+      style={{
+        position: "absolute",
+        top: `${position.top}px`,
+        left: `${position.left}px`,
+        width: position.width,
+        maxHeight: 500,
+        overflow: "hidden",
+        boxSizing: "border-box",
+        zIndex: 20000,
+        scrollbarWidth: "thin",
+      }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>{children}</div>
+    </div>,
+    document.body
+  )
+}
+
 export default function App() {
   const { theme, toggleTheme } = useTheme()
   const [models, setModels] = useState<SchemaModel[]>([])
@@ -105,34 +138,10 @@ export default function App() {
     }
   }, [showDropdown])
 
-  // Small internal component to render the dropdown via portal
-  function DropdownPortal({ children }: { children: React.ReactNode }) {
-    if (!portalStyle) return null
-    return createPortal(
-      <div
-        ref={portalRef}
-        className="bg-white border border-gray-300 rounded-md shadow-lg"
-        style={{
-          position: "absolute",
-          top: `${portalStyle.top}px`,
-          left: `${portalStyle.left}px`,
-          width: portalStyle.width,
-          maxHeight: 500,
-          overflow: "hidden",
-          boxSizing: "border-box",
-          zIndex: 20000,
-          scrollbarWidth: "thin",
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>{children}</div>
-      </div>,
-      document.body
-    )
-  }
-
   // Move loadSchemas here so it's defined before useEffect to avoid any callable/type confusion
   // Helper to resolve public asset URLs under a subpath deployment
   const rawSchemaIndexRef = useRef<any[]>([])
+  const bundleLoadedRef = useRef(false)
 
   // Helper to resolve public asset URLs under a subpath deployment
   const publicUrl = (p: string) => {
@@ -190,7 +199,8 @@ export default function App() {
       }
     }
 
-    if (currentSchema) {
+    // Once the bundle is in, every schema in the index list is already loaded
+    if (currentSchema && !bundleLoadedRef.current) {
       const refs = extractRefsAndRelationships(currentSchema)
       const missingPaths: string[] = []
 
@@ -265,6 +275,7 @@ export default function App() {
         if (bundleRes.ok) {
           const bundle = await bundleRes.json()
           if (bundle && typeof bundle === "object") {
+            bundleLoadedRef.current = true
             setIndex((prev) => ({ ...bundle, ...prev }))
             setModels((prev) =>
               prev.map((m) => ({ ...m, schema: bundle[m.path] || m.schema }))
@@ -904,7 +915,7 @@ export default function App() {
 
             {/* Dropdown Results rendered via portal so it can overlay breadcrumb */}
             {showDropdown && portalStyle && (
-              <DropdownPortal>
+              <DropdownPortal position={portalStyle} portalRef={portalRef}>
                 {lastContentTerm && searchTerm !== lastContentTerm && (
                   <button type="button" className="content-back" onClick={() => setSearchTerm(lastContentTerm)}>
                     ← Results for “{lastContentTerm}”

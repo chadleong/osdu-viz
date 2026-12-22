@@ -24,12 +24,33 @@ const keyOf = (name: string) =>
 
 const fileName = (p: string) => (p.split("#")[0].split("/").pop() || "").replace(/(\.min)?\.json$/i, "").toLowerCase()
 
+/** Searchable text of a property; inherited properties share the same object across schemas, so it is computed once. */
+function propertyText(child: any, nameKeys: Map<string, string>, texts: WeakMap<object, { text: string; textKey: string }>) {
+  const cached = child && typeof child === "object" ? texts.get(child) : undefined
+  if (cached) return cached
+  const related: string[] = (child?.["x-osdu-relationship"] || child?.items?.["x-osdu-relationship"] || [])
+    .map((r: any) => r?.EntityType)
+    .filter(Boolean)
+  const text = [child?.description, related.length ? `Links to ${related.join(", ")}.` : ""].filter(Boolean).join(" ")
+  const out = { text, textKey: `${text} ${related.map((r) => cachedKeyOf(r, nameKeys)).join(" ")}`.toLowerCase() }
+  if (child && typeof child === "object") texts.set(child, out)
+  return out
+}
+
+function cachedKeyOf(name: string, cache: Map<string, string>) {
+  let key = cache.get(name)
+  if (key === undefined) cache.set(name, (key = keyOf(name)))
+  return key
+}
+
 export function buildContentIndex(
   schemas: Array<{ path: string; title: string }>,
   index: Record<string, any>
 ): ContentEntry[] {
   const byName = new Map<string, any>()
   for (const [path, schema] of Object.entries(index)) byName.set(fileName(path), schema)
+  const nameKeys = new Map<string, string>()
+  const texts = new WeakMap<object, { text: string; textKey: string }>()
 
   return schemas.flatMap(({ path, title }) => {
     const schema = index[path]
@@ -50,12 +71,9 @@ export function buildContentIndex(
       if (node.items) walk(node.items, `${prefix}[]`, inherited, depth + 1)
       for (const [name, child] of Object.entries<any>(node.properties || {})) {
         const full = prefix ? `${prefix}.${name}` : name
-        const related: string[] = (child?.["x-osdu-relationship"] || child?.items?.["x-osdu-relationship"] || [])
-          .map((r: any) => r?.EntityType)
-          .filter(Boolean)
-        const text = [child?.description, related.length ? `Links to ${related.join(", ")}.` : ""].filter(Boolean).join(" ")
         if (!fields.has(full)) {
-          fields.set(full, { name: full, text, nameKey: keyOf(name), textKey: `${text} ${related.map(keyOf).join(" ")}`.toLowerCase(), inherited })
+          const { text, textKey } = propertyText(child, nameKeys, texts)
+          fields.set(full, { name: full, text, nameKey: cachedKeyOf(name, nameKeys), textKey, inherited })
         }
         walk(child, full, inherited, depth + 1)
       }
@@ -83,20 +101,22 @@ export function searchContent(entries: ContentEntry[], term: string): ContentHit
   if (term.trim().length < MIN_CONTENT_TERM) return []
   const words = term.toLowerCase().split(/\s+/).filter(Boolean)
   const all = (s: string) => words.every((w) => s.includes(w))
+  // words never contain spaces, so this equals all(`${nameKey} ${textKey}`) without building the string
+  const allInField = (f: Field) => words.every((w) => f.nameKey.includes(w) || f.textKey.includes(w))
 
   const hits: ContentHit[] = []
   for (const e of entries) {
-    const found = words.map(
+    const found = words.every(
       (w) => e.titleKey.includes(w) || e.descriptionKey.includes(w) || e.fields.some((f) => f.nameKey.includes(w) || f.textKey.includes(w))
     )
-    if (!found.every(Boolean)) continue
+    if (!found) continue
 
     let score = 0
     let best: Field | undefined
     let bestScore = 0
     let matches = 0
     for (const f of e.fields) {
-      let s = all(f.nameKey) ? 60 : all(`${f.nameKey} ${f.textKey}`) ? 25 : 0
+      let s = all(f.nameKey) ? 60 : allInField(f) ? 25 : 0
       if (!s) continue
       matches++
       if (f.inherited) s /= 2

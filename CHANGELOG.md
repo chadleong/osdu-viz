@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.1] - 2026-12-22
+
+### Changed
+- Faster graph building, "Referenced by" lookups and keyword search, with the same results as before.
+- The search dropdown no longer rebuilds its whole list (and resets its scroll position) on every keystroke.
+- Clicking a schema no longer re-resolves its references once all schemas have loaded.
+- `schema-index.json` only holds the fields the app reads (about half the size), and no longer includes local file paths.
+
 ## [2.8.0] - 2026-12-16
 
 ### Added
